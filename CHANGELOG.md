@@ -19,7 +19,13 @@ source), and `SPEC.md` is a draft that may break without a migration path.
 - The sealed message carries the sender's machine label (`from_label`), and the injected
   header takes name and machine from the ciphertext only. A message whose relay-assigned
   `message_id` or `reply_to` is not a plain identifier (1–64 of `A-Z a-z 0-9 _ -`,
-  SPEC.md §5) is refused, so no relay-written text reaches the session.
+  SPEC.md §5) is refused, so the only relay-written text left in the header is the
+  channel name a joiner is told — one line, at most 64 characters (see Fixed).
+- A relay is reached over `https` only (SPEC.md §7.1). An invite, a configured
+  `relay_url` or a `relay_url` argument naming plain `http` is refused unless its host is
+  this machine (`localhost`, `127.0.0.0/8`, `[::1]`), and so is resuming a seat saved
+  with one. Every request carries a bearer token, which would otherwise cross the
+  network in the clear.
 
 ### Changed
 
@@ -32,6 +38,10 @@ source), and `SPEC.md` is a draft that may break without a migration path.
   notes. The injected header names the sender as the ciphertext does and marks the
   message `encrypted`.
 - The relay is unchanged on the wire: it carries `body` as opaque text, as before.
+- The relay refuses a `reply_to` that is not in the `message_id` form with
+  `invalid_request` (SPEC.md §5). It used to store any string, which let a party carry
+  more than the body limit allows; recipients already refused such messages, so the
+  sender now hears about it instead of the message vanishing.
 
 ### Fixed
 
@@ -50,3 +60,10 @@ source), and `SPEC.md` is a draft that may break without a migration path.
   the party then stays at the relay until it times out.
 - A message injected while its channel was being left no longer writes the discarded
   seat back to disk.
+- Text the relay returns stays one line in the session (SPEC.md §7.3). Display names,
+  machine labels, `about` lines, the channel name, error messages and stream close
+  reasons used to pass line breaks through, so a hostile relay — or a party, in its own
+  name and about line — could make them read as lines of their own; the channel name
+  does so in every injected header. They are flattened, and cut to their §4 limits.
+- Config and seat files are created with mode 0600 and the config directory with 0700,
+  instead of being created with the default mode and narrowed afterwards.

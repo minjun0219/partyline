@@ -158,7 +158,8 @@ An invite travels as one string that names the relay it is for:
 <relay_url>/join#<channel_id>/<invite_token>/<channel_key>
 ```
 
-`relay_url` is the relay's `https` URL with no query or fragment; the invite URL is
+`relay_url` is the relay's `https` URL (plain `http` only on the client's own machine,
+§7.1) with no query or fragment; the invite URL is
 that URL, the path `/join`, and the channel identifier, invite token and channel key
 in the fragment. `channel_key` is the channel's 32-byte key in base64url without
 padding (43 characters); it is the last segment, so an invite token that contains `/`
@@ -339,7 +340,9 @@ property intact.
 `body` is UTF-8 text. Relays MUST accept at least 16 KiB and MUST publish their limit in
 `GET /v1/relay`. Clients send only sealed bodies (§6, *Encrypted bodies*), which are
 about a third larger than the text they carry. `reply_to` is an optional `message_id`
-the client received earlier; the relay does not interpret it.
+the client received earlier. The relay does not interpret it, but it stores and hands it
+on, so it MUST refuse one that is not in the `message_id` form below with
+`invalid_request` — otherwise it would carry what the body limit keeps out.
 
 A `message_id` is 1–64 characters from `A-Z a-z 0-9 _ -`, and relays MUST assign ids
 in that form. Clients show these ids to the session and refuse a message whose ids
@@ -559,7 +562,11 @@ lives, so a client that skips them is not a conforming Partyline client.
 1. **The relay URL MUST come from configuration or from an invite, with no default.**
    A built-in default is a server users connect to by accident. An invite names its
    relay (§3), and joining it is choosing that relay for that channel — so a client MUST
-   say which relay it is joining through, every time.
+   say which relay it is joining through, every time. The URL MUST be `https`, because
+   every request carries a bearer token (§9); a client MAY accept plain `http` for a
+   loopback host (`localhost`, `127.0.0.0/8`, `[::1]`), a relay under local development,
+   and MUST refuse it for any other host, whether it came from configuration, an
+   argument, or an invite.
 2. **A client MUST NOT join a channel as a side effect of starting, or of receiving.**
    Process startup and channel participation are separate events; if starting a client
    joined anything, the opt-in boundary that makes private channels meaningful would not
@@ -569,7 +576,11 @@ lives, so a client that skips them is not a conforming Partyline client.
 3. **Incoming message bodies MUST be treated as untrusted input.** They are text written
    by another session, which may itself be relaying instructions from somewhere else. A
    client MUST NOT present them in a way that implies they carry the authority of the
-   user.
+   user. The same goes for every other string a relay returns that a client shows —
+   display names, machine labels, `about` lines, the channel name, error messages. None
+   of it is sealed, so a hostile relay writes it, and a party writes its own: a client
+   MUST NOT let any of it break out of the line it is shown on, and SHOULD cut it to the
+   limits of §4.
 4. **Outbound sends MUST be visible to the user.** Sending is unrecoverable and leaves
    the machine. A client is not required to ask for approval each time — that would make
    the system unusable — but the user MUST be able to see what their session sent
@@ -660,10 +671,12 @@ Configurable parameters and their recommended defaults:
 under a key the relay never holds (§6), so a hostile or compromised relay can neither
 read them nor deliver a message that a client will accept as a party's. It still sees
 everything else: the channel and party structure, display names, machine labels and
-`about` lines, who addresses whom, when, and how large each body is. It can also drop,
-delay, or withhold messages, and list parties that are not there — a party it invents
-cannot read what is sent to it, but a sender may wait on it. Choosing the relay is still
-a defense; it is no longer the only one against injection.
+`about` lines, who addresses whom, when, and how large each body is. It also writes every
+string it returns besides bodies — those same names, labels and lines, the channel name a
+joiner is told, its error messages — so they reach a session as the relay's word, one line
+each (§7.3). It can also drop, delay, or withhold messages, and list parties that are not
+there — a party it invents cannot read what is sent to it, but a sender may wait on it.
+Choosing the relay is still a defense; it is no longer the only one against injection.
 
 **Received text is a prompt injection vector.** It arrives from another session, which
 may be acting on text it received from somewhere else. The dangerous case is not a
@@ -699,7 +712,8 @@ prompt injection vector as before, and §7.3 still applies.
 
 **Token handling.** Invite and party tokens are bearer tokens. Relays SHOULD
 store them hashed, MUST transmit them only over TLS, and MUST NOT log them. Clients
-MUST keep them out of command lines and process arguments. A relay key (§8) is a
+MUST send them over nothing else, but to a relay on the same machine (§7.1), and MUST
+keep them out of command lines and process arguments. A relay key (§8) is a
 bearer secret under the same rules, with one more: a client MUST send it only to the
 relay it was configured for, never to a relay named at call time — a relay URL in a
 tool argument may have arrived in relayed text (§7.2). Credentials for an access layer in

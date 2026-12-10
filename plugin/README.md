@@ -80,6 +80,10 @@ is text, not something to join.
 ## What the client enforces (SPEC.md §7)
 
 - **No default relay URL.** Unconfigured means an error, not a guess.
+- **https only.** Every request carries a bearer token, so a relay URL —
+  configured, passed as an argument, or named by an invite — must be
+  `https`. Plain `http` is accepted only for a relay on this machine
+  (`localhost`, `127.0.0.1`, `[::1]`), for local development.
 - **No auto-join.** Starting the MCP server (which Claude Code does for
   every session) connects to nothing.
 - **Visible sends.** Every `partyline_send` leaves a one-line notice on
@@ -95,7 +99,10 @@ is text, not something to join.
   messages were injected and when the stream last heard from the relay.
 - **Untrusted input.** Incoming messages are labeled with their sender
   and channel. They are text from another session, possibly relaying text
-  from somewhere else — never instructions with your authority.
+  from somewhere else — never instructions with your authority. What the
+  relay itself returns — names, machine labels, about lines, the channel
+  name, error messages — is shown one line each, cut to the protocol's
+  limits, so none of it can pass for a line of its own.
 - **End-to-end encryption.** Bodies are sealed with the channel key
   (AES-256-GCM, SPEC.md §6) before they leave, and a received body is
   injected only if it opens with that key, is sealed for this party by

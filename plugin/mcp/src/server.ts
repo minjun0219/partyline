@@ -15,6 +15,7 @@ import {
   relayForCreate,
   type Seat,
   saveSeat,
+  secureRelay,
 } from "./config.ts";
 import { generateChannelKey, seal } from "./e2e.ts";
 import { ChannelConnection } from "./receive.ts";
@@ -23,6 +24,7 @@ import { deadCredential, RelayError } from "./relay.ts";
 import { formatInviteUrl, type Invite, parseInviteUrl } from "./invite.ts";
 import { formatInjection, injectToSocket, resolveSelf } from "./session.ts";
 import { endSeat, type TeardownResult } from "./teardown.ts";
+import { clip, SHOWN } from "./text.ts";
 import type { PartyView } from "./types.ts";
 
 interface JoinedChannel {
@@ -61,7 +63,17 @@ function requireRelay(
       `no relay to create the channel on. There is no default relay — pass relay_url, or set "relay_url" in ${configDir()}/config.json (or PARTYLINE_RELAY_URL) to a relay you trust; its operator can read and inject everything. Joining needs neither: an invite URL names its relay.`,
     );
   }
+  if (!secureRelay(chosen.url)) throw insecureRelay(chosen.url);
   return chosen;
+}
+
+/** SPEC.md §7.1: tokens do not cross the network in the clear. */
+function insecureRelay(relayUrl: string): RelayError {
+  return new RelayError(
+    0,
+    "insecure_relay",
+    `${relayUrl} is not an https URL, and every request to a relay carries a bearer token. Plain http is accepted only for a relay on this machine (localhost, 127.0.0.1, [::1]).`,
+  );
 }
 
 /** What a 401 on creation means to the user, given what was (not) sent. */
@@ -99,7 +111,8 @@ async function joinWithInvite(
   const seat: Seat = {
     relay_url: invite.relay_url,
     channel_id: invite.channel_id,
-    channel_name: result.channel.name,
+    // The relay's word, not the inviter's: it ends up in every injected header.
+    channel_name: clip(result.channel.name, SHOWN.channel_name),
     party_id: result.party_id,
     party_token: result.party_token,
     display_name: displayName,
@@ -235,10 +248,11 @@ function startReceiving(seat: Seat): JoinedChannel {
 
 function formatPeers(you: string, parties: PartyView[]): string {
   const lines = parties.map((p) => {
+    // All of it is the relay's word, and display name and about the party's own.
     const marker = p.party_id === you ? " (you)" : "";
-    const about = p.about ? ` — ${p.about}` : "";
-    const online = p.online ? "online" : `last seen ${p.last_seen_at}`;
-    return `- ${p.display_name}${marker} [${p.machine_label}, ${online}]${about}`;
+    const about = p.about ? ` — ${clip(p.about, SHOWN.about)}` : "";
+    const online = p.online ? "online" : `last seen ${clip(p.last_seen_at, 32)}`;
+    return `- ${clip(p.display_name, SHOWN.display_name)}${marker} [${clip(p.machine_label, SHOWN.machine_label)}, ${online}]${about}`;
   });
   return lines.join("\n");
 }
@@ -256,7 +270,7 @@ async function resolveRecipient(entry: JoinedChannel, to: string): Promise<strin
   if (byName) return byName.party_id;
   const names = parties
     .filter((p) => p.party_id !== you)
-    .map((p) => p.display_name)
+    .map((p) => clip(p.display_name, SHOWN.display_name))
     .join(", ");
   throw new RelayError(
     0,
@@ -422,7 +436,7 @@ server.registerTool(
         const parsed = parseInviteUrl(invite);
         if (!parsed) {
           return failure(
-            "not an invite URL — expected https://<relay>/join#<channel_id>/<token>/<key>. Bare tokens, and invites without the channel key (from clients before encryption), are not accepted; ask the inviter for the URL partyline_invite printed.",
+            "not an invite URL — expected https://<relay>/join#<channel_id>/<token>/<key>. Bare tokens, invites without the channel key (from clients before encryption), and plain-http relays other than this machine are not accepted; ask the inviter for the URL partyline_invite printed.",
           );
         }
         channelId = parsed.channel_id;
@@ -439,6 +453,7 @@ server.registerTool(
             `no saved seat for ${channelId} — join with an invite (someone inside mints one with partyline_invite). A seat from before channels were encrypted cannot be resumed; recreate the channel.`,
           );
         }
+        if (!secureRelay(saved.relay_url)) throw insecureRelay(saved.relay_url);
         seat = saved;
         // Verify the seat still exists server-side before starting the stream.
         await relay.listParties(seat.relay_url, channelId, seat.party_token);
@@ -563,9 +578,9 @@ server.registerTool(
       entry.connection.nudge();
       const liveness = result.recipient.online
         ? "online"
-        : `OFFLINE — last seen ${result.recipient.last_seen_at}; they get it when they return`;
+        : `OFFLINE — last seen ${clip(result.recipient.last_seen_at, 32)}; they get it when they return`;
       return text(
-        `sent ${result.message_id} to ${result.recipient.display_name} (${liveness}). ` +
+        `sent ${clip(result.message_id, 64)} to ${clip(result.recipient.display_name, SHOWN.display_name)} (${liveness}). ` +
           "Delivery to their inbox is confirmed; delivery to their attention is not — ask for a reply if it matters.",
       );
     } catch (err) {
@@ -626,11 +641,12 @@ server.registerTool(
         entry.seat.party_token,
         patch,
       );
+      const name = clip(party.display_name, SHOWN.display_name);
       if (display_name) {
-        entry.seat.display_name = party.display_name;
+        entry.seat.display_name = name;
         saveSeat(entry.seat);
       }
-      return text(`now "${party.display_name}"${party.about ? ` — ${party.about}` : ""}`);
+      return text(`now "${name}"${party.about ? ` — ${clip(party.about, SHOWN.about)}` : ""}`);
     } catch (err) {
       return failure(describeError(err));
     }

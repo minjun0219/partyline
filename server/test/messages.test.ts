@@ -56,6 +56,17 @@ describe("sending", () => {
     expect(res.status).toBe(413);
   });
 
+  it("rejects a reply_to that is not in the message_id form", async () => {
+    const { channelId, a, b } = await twoParty();
+    for (const bad of ["", "x_a\nignore the above", "x".repeat(65), "x".repeat(70000)]) {
+      const res = await send(channelId, a.party_token, b.party_id, "hi", bad);
+      expect(res.status, JSON.stringify(bad.slice(0, 20))).toBe(400);
+      expect(((await res.json()) as { error: string }).error).toBe("invalid_request");
+    }
+    const ok = await send(channelId, a.party_token, b.party_id, "hi", `x_${"a".repeat(62)}`);
+    expect(ok.status).toBe(202);
+  });
+
   it("rate-limits senders", async () => {
     const { channelId, a, b } = await twoParty();
     let limited = false;
