@@ -29,6 +29,8 @@ that has drifted from the spec is a bug in both.
   CI validates `context7.json` against Context7's published schema. The
   relay's own `GET /llms.txt` (`server/src/landing.ts`) is separate: it
   describes one running relay.
+- `SECURITY.md` — how to report a vulnerability, and what is not one. Its
+  last section restates SPEC.md §9 and §10, so it changes with them.
 
 ## Principles
 
@@ -79,7 +81,9 @@ that is a reference translation — when they disagree, the English file
 wins. Sub-package READMEs get the same treatment as they are added.
 
 `SPEC.md` is English only. A normative document kept in two languages
-will drift, and a drifted spec is worse than no translation.
+will drift, and a drifted spec is worse than no translation. `SECURITY.md`
+is English only for the same reason: two versions of a reporting policy
+can promise two different things.
 
 ## Distribution
 
