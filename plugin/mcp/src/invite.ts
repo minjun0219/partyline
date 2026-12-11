@@ -4,6 +4,7 @@
 // choosing a relay, and the caller has to say so. The channel key rides in
 // the fragment and is never sent to the relay.
 
+import { secureRelay } from "./config.ts";
 import { decodeChannelKey } from "./e2e.ts";
 
 export interface Invite {
@@ -36,7 +37,7 @@ export function parseInviteUrl(value: string): Invite | null {
   } catch {
     return null;
   }
-  if (origin.protocol !== "https:" && origin.protocol !== "http:") return null;
+  if (!secureRelay(relay_url)) return null;
   if (origin.search || origin.hash) return null;
   // The key is the last segment and has a fixed alphabet; the token between
   // is the relay's and is taken as it stands.

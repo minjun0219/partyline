@@ -10,6 +10,7 @@ import { createConnection } from "node:net";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { SealedMessage } from "./e2e.ts";
+import { clip, oneLine, SHOWN } from "./text.ts";
 import type { MessageEnvelope } from "./types.ts";
 
 export interface SessionSelf {
@@ -70,9 +71,9 @@ export function resolveSelf(env: NodeJS.ProcessEnv = process.env): SessionSelf |
  * One header line, then the body verbatim. The header is the client's; the
  * body is the sender's (SPEC.md §7.3). Name and machine label come from
  * inside the ciphertext, where the relay cannot change them, and the ids were
- * checked to be plain identifiers (e2e.ts verify), so no relay text reaches
- * the header. Control characters in the sender's own fields are flattened so
- * the header stays one line.
+ * checked to be plain identifiers (e2e.ts verify). The one piece of relay
+ * text left is the channel name a joiner was told, and it is cut to the
+ * protocol's limit. Every field is flattened so the header stays one line.
  */
 export function formatInjection(
   envelope: MessageEnvelope,
@@ -81,16 +82,12 @@ export function formatInjection(
 ): string {
   const parts = [
     `partyline · ${oneLine(message.from_name)} @ ${oneLine(message.from_label)} → you`,
-    `channel ${channelLabel}`,
+    `channel ${clip(channelLabel, SHOWN.channel_name)}`,
     `id ${envelope.message_id}`,
     "encrypted",
   ];
   if (envelope.reply_to) parts.push(`reply_to ${envelope.reply_to}`);
   return `${parts.join(" · ")}\n\n${message.body}`;
-}
-
-function oneLine(value: string): string {
-  return value.replace(/\p{Cc}+/gu, " ");
 }
 
 /** The NDJSON line the session socket accepts. `session_id` must match the

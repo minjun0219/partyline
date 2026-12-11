@@ -1,6 +1,7 @@
 // HTTP client for a Partyline relay. Every call takes the relay origin from
 // configuration — there is no default and no fallback (SPEC.md §7.1).
 
+import { clip, oneLineAll, SHOWN } from "./text.ts";
 import type { ErrorBody, PartyView, RecipientView } from "./types.ts";
 
 export class RelayError extends Error {
@@ -46,7 +47,8 @@ async function request<T>(relayUrl: string, path: string, init: RequestInit = {}
     throw err;
   }
   if (res.status === 204) return undefined as T;
-  const parsed = (await res.json().catch(() => null)) as (ErrorBody & T) | null;
+  // Everything the relay says reaches the session one line at a time (text.ts).
+  const parsed = oneLineAll((await res.json().catch(() => null)) as (ErrorBody & T) | null);
   // Every relay answer is JSON and every error carries the body of SPEC.md §2;
   // anything else came from something in front of the relay — an access
   // layer's refusal, or a redirect to its login page.
@@ -62,7 +64,11 @@ async function request<T>(relayUrl: string, path: string, init: RequestInit = {}
     );
   }
   if (!res.ok) {
-    throw new RelayError(res.status, parsed.error ?? "unknown", parsed.message ?? res.statusText);
+    throw new RelayError(
+      res.status,
+      clip(parsed.error ?? "unknown", 32),
+      clip(parsed.message ?? res.statusText, SHOWN.error),
+    );
   }
   return parsed;
 }

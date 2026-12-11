@@ -13,6 +13,7 @@ import WebSocket, { type RawData } from "ws";
 import type { Seat } from "./config.ts";
 import { remember, type SealedMessage, verify } from "./e2e.ts";
 import { accessHeadersFor } from "./relay.ts";
+import { clip, oneLine, SHOWN } from "./text.ts";
 import type { MessageEnvelope, ServerFrame } from "./types.ts";
 
 // ws hands frames over as Buffer, Buffer[] or ArrayBuffer depending on the runtime
@@ -176,7 +177,8 @@ export class ChannelConnection {
       // Not ours any more: stopped, or the watchdog already replaced it.
       if (this.deliberate || this.ws !== ws) return;
       this.stopWatchdog();
-      const reason = reasonBuf.toString();
+      // The relay's own words, surfaced through partyline_status.
+      const reason = oneLine(reasonBuf.toString());
       // Permanent closes: reconnecting would either fight another process for
       // the same seat (4409) or retry a seat that no longer exists.
       if (code === 4409) {
@@ -231,6 +233,8 @@ export class ChannelConnection {
     // Stopped while this waited in the chain: inject nothing more. Unacked, it
     // stays in the relay inbox for a resumed stream, or goes with the seat.
     if (this.deliberate) return;
+    // seq becomes the persisted cursor and appears in notes: a number or nothing.
+    if (!Number.isSafeInteger(envelope?.seq)) return;
     const { seat } = this.deps;
     if (envelope.seq <= seat.last_injected_seq) {
       // Already delivered in a previous life (persisted cursor) — this is a
@@ -251,7 +255,7 @@ export class ChannelConnection {
       // move the cursor past it — but say so where the user looks.
       this.rejected += 1;
       this.deps.note(
-        `refused message seq ${envelope.seq} claiming to be from ${envelope.from.display_name}: ${verdict.reason}`,
+        `refused message seq ${envelope.seq} claiming to be from ${clip(String(envelope.from?.display_name), SHOWN.display_name)}: ${verdict.reason}`,
       );
       seat.last_injected_seq = envelope.seq;
       this.deps.persistSeat(seat);
