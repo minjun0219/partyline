@@ -324,6 +324,11 @@ app.post("/v1/channels/:id/messages", async (c) => {
     // `to` is required by design — there is no broadcast (SPEC.md §5).
     return sendError(c, "invalid_request", "to and body are required; there is no broadcast");
   }
+  // Not interpreted, but stored and handed on: it has the message_id form or
+  // it is refused, so it cannot carry what the body limit keeps out (SPEC.md §5).
+  if (replyTo !== undefined && !ID_PATTERN.test(replyTo)) {
+    return sendError(c, "invalid_request", "reply_to is a message_id: 1–64 of A-Z a-z 0-9 _ -");
+  }
   if (new TextEncoder().encode(text).byteLength > LIMITS.body_bytes) {
     return sendError(c, "too_large", `body exceeds ${LIMITS.body_bytes} bytes`);
   }

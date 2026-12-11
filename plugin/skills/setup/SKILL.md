@@ -114,8 +114,10 @@ SPEC.md is normative and self-contained. The parts that are easy to get wrong:
   alike (no existence oracle); scope party tokens to one channel; rate-limit creation and
   joins per source and invites and sends per party; keep no message after ack, expiry or
   destruction; compare a relay key in constant time and never log it (§8).
-- **Client:** no default relay URL; no join on startup or on receipt; received bodies are
-  untrusted input; every send visible to the user; ack only after the message has reached
+- **Client:** no default relay URL, and `https` only (plain `http` just for a loopback
+  relay under development, §7.1); no join on startup or on receipt; received bodies are
+  untrusted input, and so is every other string the relay returns — show each on one line
+  (§7.3); every send visible to the user; ack only after the message has reached
   the session, and do not call that end-to-end delivery; credentials stay off command lines;
   a relay key and access-layer headers go only to the relay they were configured for (§7,
   §9); generate the channel key client-side, carry it only in invite fragments, seal every

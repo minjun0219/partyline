@@ -115,6 +115,24 @@ function parseRelayHeaders(raw: unknown): Record<string, string> | null {
   return Object.keys(headers).length > 0 ? headers : null;
 }
 
+/**
+ * SPEC.md §7.1: a relay is reached over https, because every request carries
+ * a bearer token. Plain http is accepted only for this machine — a relay under
+ * local development — where nothing crosses the network.
+ */
+export function secureRelay(relayUrl: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(relayUrl);
+  } catch {
+    return false;
+  }
+  if (url.protocol === "https:") return true;
+  if (url.protocol !== "http:") return false;
+  const host = url.hostname;
+  return host === "localhost" || host === "[::1]" || /^127(\.\d{1,3}){3}$/.test(host);
+}
+
 function trimSlash(url: string): string {
   return url.replace(/\/+$/, "");
 }
@@ -156,9 +174,12 @@ export function relayForCreate(
 }
 
 function writeRestricted(path: string, value: unknown, env: NodeJS.ProcessEnv): void {
-  mkdirSync(configDir(env), { recursive: true });
-  writeFileSync(path, `${JSON.stringify(value, null, 2)}\n`);
-  chmodSync(path, 0o600); // tokens live here (SPEC.md §7.6)
+  // Tokens live here (SPEC.md §7.6). The modes apply from creation on, so the
+  // file is never readable by others, not even between write and chmod; the
+  // chmod covers a file that already existed with a wider mode.
+  mkdirSync(configDir(env), { recursive: true, mode: 0o700 });
+  writeFileSync(path, `${JSON.stringify(value, null, 2)}\n`, { mode: 0o600 });
+  chmodSync(path, 0o600);
 }
 
 export function saveConfig(config: PartylineConfig, env: NodeJS.ProcessEnv = process.env): void {

@@ -25354,6 +25354,18 @@ function parseRelayHeaders(raw) {
   }
   return Object.keys(headers).length > 0 ? headers : null;
 }
+function secureRelay(relayUrl) {
+  let url;
+  try {
+    url = new URL(relayUrl);
+  } catch {
+    return false;
+  }
+  if (url.protocol === "https:") return true;
+  if (url.protocol !== "http:") return false;
+  const host = url.hostname;
+  return host === "localhost" || host === "[::1]" || /^127(\.\d{1,3}){3}$/.test(host);
+}
 function trimSlash(url) {
   return url.replace(/\/+$/, "");
 }
@@ -25371,9 +25383,9 @@ function relayForCreate(config2, explicit) {
   return { url: trimSlash(url), key: configured ? config2.relay_key : null };
 }
 function writeRestricted(path, value, env) {
-  (0, import_node_fs.mkdirSync)(configDir(env), { recursive: true });
+  (0, import_node_fs.mkdirSync)(configDir(env), { recursive: true, mode: 448 });
   (0, import_node_fs.writeFileSync)(path, `${JSON.stringify(value, null, 2)}
-`);
+`, { mode: 384 });
   (0, import_node_fs.chmodSync)(path, 384);
 }
 function readRawSeats(env) {
@@ -25520,6 +25532,34 @@ var import_websocket = __toESM(require_websocket(), 1);
 var import_websocket_server = __toESM(require_websocket_server(), 1);
 var wrapper_default = import_websocket.default;
 
+// src/text.ts
+var BREAKS = /[\p{Cc}\p{Zl}\p{Zp}]+/gu;
+function oneLine(value) {
+  return value.replace(BREAKS, " ");
+}
+function clip(value, max) {
+  const flat = oneLine(value);
+  const points = Array.from(flat);
+  return points.length > max ? `${points.slice(0, max - 1).join("")}\u2026` : flat;
+}
+function oneLineAll(value) {
+  if (typeof value === "string") return oneLine(value);
+  if (Array.isArray(value)) return value.map((v) => oneLineAll(v));
+  if (value !== null && typeof value === "object") {
+    return Object.fromEntries(
+      Object.entries(value).map(([k, v]) => [k, oneLineAll(v)])
+    );
+  }
+  return value;
+}
+var SHOWN = {
+  display_name: 32,
+  machine_label: 32,
+  about: 140,
+  channel_name: 64,
+  error: 200
+};
+
 // src/relay.ts
 var RelayError = class extends Error {
   constructor(status, code, message) {
@@ -25554,7 +25594,7 @@ async function request(relayUrl, path, init = {}) {
     throw err;
   }
   if (res.status === 204) return void 0;
-  const parsed = await res.json().catch(() => null);
+  const parsed = oneLineAll(await res.json().catch(() => null));
   if (!parsed || !res.ok && typeof parsed.error !== "string") {
     const refused = res.status === 401 || res.status === 403 || res.status < 400;
     throw new RelayError(
@@ -25564,7 +25604,11 @@ async function request(relayUrl, path, init = {}) {
     );
   }
   if (!res.ok) {
-    throw new RelayError(res.status, parsed.error ?? "unknown", parsed.message ?? res.statusText);
+    throw new RelayError(
+      res.status,
+      clip(parsed.error ?? "unknown", 32),
+      clip(parsed.message ?? res.statusText, SHOWN.error)
+    );
   }
   return parsed;
 }
@@ -25764,7 +25808,7 @@ var ChannelConnection = class {
     ws.on("close", (code, reasonBuf) => {
       if (this.deliberate || this.ws !== ws) return;
       this.stopWatchdog();
-      const reason = reasonBuf.toString();
+      const reason = oneLine(reasonBuf.toString());
       if (code === 4409) {
         this.halt(`stream superseded \u2014 another process holds this seat (${reason})`);
         return;
@@ -25809,6 +25853,7 @@ var ChannelConnection = class {
   }
   async handleMessage(ws, envelope) {
     if (this.deliberate) return;
+    if (!Number.isSafeInteger(envelope?.seq)) return;
     const { seat } = this.deps;
     if (envelope.seq <= seat.last_injected_seq) {
       this.ack(ws, envelope.seq);
@@ -25824,7 +25869,7 @@ var ChannelConnection = class {
     if (!verdict.ok) {
       this.rejected += 1;
       this.deps.note(
-        `refused message seq ${envelope.seq} claiming to be from ${envelope.from.display_name}: ${verdict.reason}`
+        `refused message seq ${envelope.seq} claiming to be from ${clip(String(envelope.from?.display_name), SHOWN.display_name)}: ${verdict.reason}`
       );
       seat.last_injected_seq = envelope.seq;
       this.deps.persistSeat(seat);
@@ -25873,7 +25918,7 @@ function parseInviteUrl(value) {
   } catch {
     return null;
   }
-  if (origin.protocol !== "https:" && origin.protocol !== "http:") return null;
+  if (!secureRelay(relay_url)) return null;
   if (origin.search || origin.hash) return null;
   const first = fragment.indexOf("/");
   const last = fragment.lastIndexOf("/");
@@ -25923,7 +25968,7 @@ function resolveSelf(env = process.env) {
 function formatInjection(envelope, message, channelLabel) {
   const parts = [
     `partyline \xB7 ${oneLine(message.from_name)} @ ${oneLine(message.from_label)} \u2192 you`,
-    `channel ${channelLabel}`,
+    `channel ${clip(channelLabel, SHOWN.channel_name)}`,
     `id ${envelope.message_id}`,
     "encrypted"
   ];
@@ -25931,9 +25976,6 @@ function formatInjection(envelope, message, channelLabel) {
   return `${parts.join(" \xB7 ")}
 
 ${message.body}`;
-}
-function oneLine(value) {
-  return value.replace(/\p{Cc}+/gu, " ");
 }
 function buildWireLine(opts) {
   return `${JSON.stringify({
@@ -26024,10 +26066,18 @@ function requireRelay(config2, explicit) {
     throw new RelayError(
       0,
       "unconfigured",
-      `no relay to create the channel on. There is no default relay \u2014 pass relay_url, or set "relay_url" in ${configDir()}/config.json (or PARTYLINE_RELAY_URL) to a relay you trust; its operator can read and inject everything. Joining needs neither: an invite URL names its relay.`
+      `no relay to create the channel on. There is no default relay \u2014 pass relay_url, or set "relay_url" in ${configDir()}/config.json (or PARTYLINE_RELAY_URL) to a relay you trust: bodies are end-to-end encrypted, but its operator sees who messages whom, when, and how much. Joining needs neither: an invite URL names its relay.`
     );
   }
+  if (!secureRelay(chosen.url)) throw insecureRelay(chosen.url);
   return chosen;
+}
+function insecureRelay(relayUrl) {
+  return new RelayError(
+    0,
+    "insecure_relay",
+    `${relayUrl} is not an https URL, and every request to a relay carries a bearer token. Plain http is accepted only for a relay on this machine (localhost, 127.0.0.1, [::1]).`
+  );
 }
 function closedRelayHint(relayUrl, sentKey, config2) {
   const head = `${relayUrl} is a closed relay: creating a channel there needs its relay key`;
@@ -26050,7 +26100,8 @@ async function joinWithInvite(invite, displayName, about, config2) {
   const seat = {
     relay_url: invite.relay_url,
     channel_id: invite.channel_id,
-    channel_name: result.channel.name,
+    // The relay's word, not the inviter's: it ends up in every injected header.
+    channel_name: clip(result.channel.name, SHOWN.channel_name),
     party_id: result.party_id,
     party_token: result.party_token,
     display_name: displayName,
@@ -26155,9 +26206,9 @@ function startReceiving(seat) {
 function formatPeers(you, parties) {
   const lines = parties.map((p) => {
     const marker = p.party_id === you ? " (you)" : "";
-    const about = p.about ? ` \u2014 ${p.about}` : "";
-    const online = p.online ? "online" : `last seen ${p.last_seen_at}`;
-    return `- ${p.display_name}${marker} [${p.machine_label}, ${online}]${about}`;
+    const about = p.about ? ` \u2014 ${clip(p.about, SHOWN.about)}` : "";
+    const online = p.online ? "online" : `last seen ${clip(p.last_seen_at, 32)}`;
+    return `- ${clip(p.display_name, SHOWN.display_name)}${marker} [${clip(p.machine_label, SHOWN.machine_label)}, ${online}]${about}`;
   });
   return lines.join("\n");
 }
@@ -26171,7 +26222,7 @@ async function resolveRecipient(entry, to) {
   if (byId) return byId.party_id;
   const byName = parties.find((p) => p.display_name === to);
   if (byName) return byName.party_id;
-  const names = parties.filter((p) => p.party_id !== you).map((p) => p.display_name).join(", ");
+  const names = parties.filter((p) => p.party_id !== you).map((p) => clip(p.display_name, SHOWN.display_name)).join(", ");
   throw new RelayError(
     0,
     "no_such_recipient",
@@ -26296,7 +26347,7 @@ server.registerTool(
         const parsed = parseInviteUrl(invite);
         if (!parsed) {
           return failure(
-            "not an invite URL \u2014 expected https://<relay>/join#<channel_id>/<token>/<key>. Bare tokens, and invites without the channel key (from clients before encryption), are not accepted; ask the inviter for the URL partyline_invite printed."
+            "not an invite URL \u2014 expected https://<relay>/join#<channel_id>/<token>/<key>. Bare tokens, invites without the channel key (from clients before encryption), and plain-http relays other than this machine are not accepted; ask the inviter for the URL partyline_invite printed."
           );
         }
         channelId = parsed.channel_id;
@@ -26313,6 +26364,7 @@ server.registerTool(
             `no saved seat for ${channelId} \u2014 join with an invite (someone inside mints one with partyline_invite). A seat from before channels were encrypted cannot be resumed; recreate the channel.`
           );
         }
+        if (!secureRelay(saved.relay_url)) throw insecureRelay(saved.relay_url);
         seat = saved;
         await listParties(seat.relay_url, channelId, seat.party_token);
       }
@@ -26426,9 +26478,9 @@ server.registerTool(
         reply_to
       );
       entry.connection.nudge();
-      const liveness = result.recipient.online ? "online" : `OFFLINE \u2014 last seen ${result.recipient.last_seen_at}; they get it when they return`;
+      const liveness = result.recipient.online ? "online" : `OFFLINE \u2014 last seen ${clip(result.recipient.last_seen_at, 32)}; they get it when they return`;
       return text(
-        `sent ${result.message_id} to ${result.recipient.display_name} (${liveness}). Delivery to their inbox is confirmed; delivery to their attention is not \u2014 ask for a reply if it matters.`
+        `sent ${clip(result.message_id, 64)} to ${clip(result.recipient.display_name, SHOWN.display_name)} (${liveness}). Delivery to their inbox is confirmed; delivery to their attention is not \u2014 ask for a reply if it matters.`
       );
     } catch (err) {
       return failure(describeError(err));
@@ -26482,11 +26534,12 @@ server.registerTool(
         entry.seat.party_token,
         patch
       );
+      const name = clip(party.display_name, SHOWN.display_name);
       if (display_name) {
-        entry.seat.display_name = party.display_name;
+        entry.seat.display_name = name;
         saveSeat(entry.seat);
       }
-      return text(`now "${party.display_name}"${party.about ? ` \u2014 ${party.about}` : ""}`);
+      return text(`now "${name}"${party.about ? ` \u2014 ${clip(party.about, SHOWN.about)}` : ""}`);
     } catch (err) {
       return failure(describeError(err));
     }

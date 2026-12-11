@@ -35,6 +35,9 @@ without you asking it to, and it must show you what it sends. Those are
 requirements on clients, spelled out in
 [SPEC.md §7](SPEC.md#7-client-requirements).
 
+Found a way around any of this? Report it privately, not in an issue —
+see [SECURITY.md](SECURITY.md).
+
 ---
 
 ## What this is
