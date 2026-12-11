@@ -232,10 +232,27 @@ async function startProxy(targetPort: number) {
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   return {
     url: `http://127.0.0.1:${(server.address() as { port: number }).port}`,
-    /** Switching also cuts every open connection, so pooled ones cannot dodge the new mode. */
-    set(next: ProxyMode) {
+    /**
+     * Switching also cuts every open connection, so pooled ones cannot dodge the
+     * new mode — and waits until the cut has landed. The client's fetch keeps
+     * idle connections, and a request sent before it has seen one close goes
+     * out on the dead socket and fails with ECONNRESET instead of meeting the
+     * new mode: the leave a test means to stall fails at once, and a 404 a test
+     * means to show turns into a network error.
+     */
+    async set(next: ProxyMode) {
       mode = next;
-      for (const socket of sockets) socket.destroy();
+      await Promise.all(
+        [...sockets].map(
+          (socket) =>
+            new Promise<void>((resolve) => {
+              if (socket.destroyed) return resolve();
+              socket.once("close", () => resolve());
+              socket.destroy();
+            }),
+        ),
+      );
+      await new Promise((r) => setTimeout(r, 50));
     },
     cutAll() {
       for (const socket of sockets) socket.destroy();
@@ -426,7 +443,7 @@ describe("leave and destroy through the MCP tools", () => {
 
   it("keeps the seat when the relay is unreachable, resumes receiving, and discards it only when forced", async () => {
     const { channelId, send } = await joinedChannel("unreachable");
-    proxy.set("refuse");
+    await proxy.set("refuse");
     const failed = await mcp.call("partyline_leave", { channel_id: channelId });
     expect(failed.isError).toBe(true);
     expect(failed.text).toContain("nothing changed");
@@ -435,32 +452,32 @@ describe("leave and destroy through the MCP tools", () => {
     expect(savedSeats()[channelId]).toBeDefined();
 
     // Receiving resumed after the failed call: once the relay is back, messages land.
-    proxy.set("pass");
+    await proxy.set("pass");
     await connected(channelId);
     const before = injected.length;
     await send("still here");
     await until(() => injected.length > before, "delivery after a failed leave");
     expect(injected.at(-1)).toContain("still here");
 
-    proxy.set("refuse");
+    await proxy.set("refuse");
     const forced = await mcp.call("partyline_leave", { channel_id: channelId, force: true });
     expect(forced.isError).toBe(false);
     expect(forced.text).toContain("without the relay's confirmation");
     expect(await isJoined(channelId)).toBe(false);
     expect(savedSeats()[channelId]).toBeUndefined();
-    proxy.set("pass");
+    await proxy.set("pass");
   }, 30_000);
 
   it("does not take a 404 from something in front of the relay for a dead seat", async () => {
     const { channelId, alphaToken } = await joinedChannel("not-relay");
-    proxy.set("html404");
+    await proxy.set("html404");
     const failed = await mcp.call("partyline_destroy", { channel_id: channelId });
     expect(failed.isError).toBe(true);
     expect(failed.text).toContain("not_relay");
     expect(failed.text).toContain("retry partyline_destroy");
     expect(savedSeats()[channelId]).toBeDefined();
 
-    proxy.set("pass");
+    await proxy.set("pass");
     const destroyed = await mcp.call("partyline_destroy", { channel_id: channelId });
     expect(destroyed.text).toContain("destroyed for all parties");
     await expect(relay.listParties(RELAY, channelId, alphaToken)).rejects.toMatchObject({
@@ -483,7 +500,7 @@ describe("leave and destroy through the MCP tools", () => {
 
   it("refuses a second teardown while one waits on the relay", async () => {
     const { channelId } = await joinedChannel("concurrent");
-    proxy.set("hang");
+    await proxy.set("hang");
     const leaving = mcp.call("partyline_leave", { channel_id: channelId });
     await new Promise((r) => setTimeout(r, 300));
     const second = await mcp.call("partyline_destroy", { channel_id: channelId });
@@ -496,7 +513,7 @@ describe("leave and destroy through the MCP tools", () => {
     expect(first.text).toContain("nothing changed");
     expect(savedSeats()[channelId]).toBeDefined();
 
-    proxy.set("pass");
+    await proxy.set("pass");
     const left = await mcp.call("partyline_leave", { channel_id: channelId });
     expect(left.text).toBe(`left ${channelId}`);
   }, 30_000);
