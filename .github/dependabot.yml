@@ -1,0 +1,25 @@
+# Patch releases only, once a week, in one pull request. Minor and major
+# updates are taken by hand, where they get read before they land.
+#
+# `allow` limits version updates alone: security updates still arrive for any
+# semver level. A pull request that moves a plugin runtime dependency (the MCP
+# SDK, ws, zod) fails CI until plugin/mcp/dist is rebuilt — Dependabot changes
+# the lockfile, not the committed bundle.
+version: 2
+updates:
+  - package-ecosystem: npm
+    # The pnpm workspace root; server/ and plugin/mcp/ come with it.
+    directory: "/"
+    schedule:
+      interval: weekly
+    allow:
+      - dependency-name: "*"
+        update-types:
+          - version-update:semver-patch
+    groups:
+      patch:
+        applies-to: version-updates
+        patterns:
+          - "*"
+    commit-message:
+      prefix: chore(deps)
