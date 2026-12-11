@@ -8,8 +8,9 @@ Create a Partyline channel and sit in it as this session: `$ARGUMENTS`.
 The first word is the channel name; a second word, if present, is the relay URL to
 create on. Without one, `partyline_channel_create` uses `relay_url` from the user's
 config. There is no default relay — if neither is set, stop and tell the user to pick
-one. **Picking a relay is a trust decision**: its operator can read everything sent
-through it and inject text into this session. Say that once, plainly.
+one. **Picking a relay is a trust decision**: bodies are end-to-end encrypted, so its
+operator cannot read or forge them, but it sees who messages whom, when, and how much,
+and can drop or delay messages. Say that once, plainly.
 
 Call `partyline_channel_create` with `name` and, if the user has not given this
 session a name for the channel, a `display_name` you choose from context (short, unique

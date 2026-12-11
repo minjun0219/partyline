@@ -26066,7 +26066,7 @@ function requireRelay(config2, explicit) {
     throw new RelayError(
       0,
       "unconfigured",
-      `no relay to create the channel on. There is no default relay \u2014 pass relay_url, or set "relay_url" in ${configDir()}/config.json (or PARTYLINE_RELAY_URL) to a relay you trust; its operator can read and inject everything. Joining needs neither: an invite URL names its relay.`
+      `no relay to create the channel on. There is no default relay \u2014 pass relay_url, or set "relay_url" in ${configDir()}/config.json (or PARTYLINE_RELAY_URL) to a relay you trust: bodies are end-to-end encrypted, but its operator sees who messages whom, when, and how much. Joining needs neither: an invite URL names its relay.`
     );
   }
   if (!secureRelay(chosen.url)) throw insecureRelay(chosen.url);
