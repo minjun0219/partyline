@@ -66,8 +66,6 @@ describe("seal and open", () => {
   it("round-trips, and the relay sees no plaintext", () => {
     const body = sealed();
     expect(isSealed(body)).toBe(true);
-    expect(body).not.toContain("hi");
-    expect(body).not.toContain("alpha");
     expect(open(KEY, CHANNEL, body)).toMatchObject({
       from: "p_a",
       from_name: "alpha",
@@ -76,6 +74,25 @@ describe("seal and open", () => {
       body: "hi",
       sent_at: "2026-10-27T00:00:00.000Z",
     });
+  });
+
+  it("leaves no plaintext on the wire, encoded or not", () => {
+    // Markers long enough that random ciphertext cannot contain them by
+    // chance; a two-letter body like "hi" turns up in base64 every few runs.
+    const plain = { name: "plaintext-name-7f3a9c", body: "plaintext-body-c41e08b2" };
+    const body = seal(KEY, CHANNEL, {
+      from: "p_a",
+      from_name: plain.name,
+      from_label: "laptop",
+      to: "p_b",
+      body: plain.body,
+    });
+    const raw = Buffer.from(body.slice("pl1.".length), "base64url").toString("latin1");
+    for (const text of [plain.name, plain.body]) {
+      expect(body).not.toContain(text);
+      expect(raw).not.toContain(text);
+    }
+    expect(open(KEY, CHANNEL, body)).toMatchObject({ from_name: plain.name, body: plain.body });
   });
 
   it("uses a fresh nonce and id every time", () => {
