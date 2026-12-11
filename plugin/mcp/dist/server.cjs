@@ -7256,9 +7256,9 @@ var require_dist = __commonJS({
   }
 });
 
-// ../../node_modules/.pnpm/ws@8.23.1/node_modules/ws/lib/constants.js
+// ../../node_modules/.pnpm/ws@8.23.2/node_modules/ws/lib/constants.js
 var require_constants = __commonJS({
-  "../../node_modules/.pnpm/ws@8.23.1/node_modules/ws/lib/constants.js"(exports2, module2) {
+  "../../node_modules/.pnpm/ws@8.23.2/node_modules/ws/lib/constants.js"(exports2, module2) {
     "use strict";
     var BINARY_TYPES = ["nodebuffer", "arraybuffer", "fragments"];
     var hasBlob = typeof Blob !== "undefined";
@@ -7279,9 +7279,9 @@ var require_constants = __commonJS({
   }
 });
 
-// ../../node_modules/.pnpm/ws@8.23.1/node_modules/ws/lib/buffer-util.js
+// ../../node_modules/.pnpm/ws@8.23.2/node_modules/ws/lib/buffer-util.js
 var require_buffer_util = __commonJS({
-  "../../node_modules/.pnpm/ws@8.23.1/node_modules/ws/lib/buffer-util.js"(exports2, module2) {
+  "../../node_modules/.pnpm/ws@8.23.2/node_modules/ws/lib/buffer-util.js"(exports2, module2) {
     "use strict";
     var { websocketMask, websocketUnmask } = require("http");
     var {
@@ -7293,6 +7293,27 @@ var require_buffer_util = __commonJS({
       if (list.length === 0) return EMPTY_BUFFER;
       if (list.length === 1) return list[0];
       const target = Buffer.allocUnsafe(totalLength);
+      let offset = 0;
+      for (let i = 0; i < list.length; i++) {
+        const buf = list[i];
+        target.set(buf, offset);
+        offset += buf.length;
+      }
+      if (offset < totalLength) {
+        return new FastBuffer(target.buffer, target.byteOffset, offset);
+      }
+      return target;
+    }
+    function concatSlow(list, totalLength) {
+      if (list.length === 0) return EMPTY_BUFFER;
+      if (list.length === 1) {
+        const buf = list[0];
+        if (buf.length === buf.buffer.byteLength) return buf;
+        const target2 = Buffer.allocUnsafeSlow(buf.length);
+        target2.set(buf);
+        return target2;
+      }
+      const target = Buffer.allocUnsafeSlow(totalLength);
       let offset = 0;
       for (let i = 0; i < list.length; i++) {
         const buf = list[i];
@@ -7336,6 +7357,7 @@ var require_buffer_util = __commonJS({
     }
     module2.exports = {
       concat,
+      concatSlow,
       mask: _mask,
       toArrayBuffer,
       toBuffer,
@@ -7367,9 +7389,9 @@ var require_buffer_util = __commonJS({
   }
 });
 
-// ../../node_modules/.pnpm/ws@8.23.1/node_modules/ws/lib/limiter.js
+// ../../node_modules/.pnpm/ws@8.23.2/node_modules/ws/lib/limiter.js
 var require_limiter = __commonJS({
-  "../../node_modules/.pnpm/ws@8.23.1/node_modules/ws/lib/limiter.js"(exports2, module2) {
+  "../../node_modules/.pnpm/ws@8.23.2/node_modules/ws/lib/limiter.js"(exports2, module2) {
     "use strict";
     var kDone = /* @__PURE__ */ Symbol("kDone");
     var kRun = /* @__PURE__ */ Symbol("kRun");
@@ -7417,9 +7439,9 @@ var require_limiter = __commonJS({
   }
 });
 
-// ../../node_modules/.pnpm/ws@8.23.1/node_modules/ws/lib/permessage-deflate.js
+// ../../node_modules/.pnpm/ws@8.23.2/node_modules/ws/lib/permessage-deflate.js
 var require_permessage_deflate = __commonJS({
-  "../../node_modules/.pnpm/ws@8.23.1/node_modules/ws/lib/permessage-deflate.js"(exports2, module2) {
+  "../../node_modules/.pnpm/ws@8.23.2/node_modules/ws/lib/permessage-deflate.js"(exports2, module2) {
     "use strict";
     var zlib = require("zlib");
     var bufferUtil = require_buffer_util();
@@ -7709,10 +7731,8 @@ var require_permessage_deflate = __commonJS({
             callback(err);
             return;
           }
-          const data2 = bufferUtil.concat(
-            this._inflate[kBuffers],
-            this._inflate[kTotalLength]
-          );
+          const concat = fin ? bufferUtil.concat : bufferUtil.concatSlow;
+          const data2 = concat(this._inflate[kBuffers], this._inflate[kTotalLength]);
           if (this._inflate._readableState.endEmitted) {
             this._inflate.close();
             this._inflate = null;
@@ -7799,9 +7819,9 @@ var require_permessage_deflate = __commonJS({
   }
 });
 
-// ../../node_modules/.pnpm/ws@8.23.1/node_modules/ws/lib/validation.js
+// ../../node_modules/.pnpm/ws@8.23.2/node_modules/ws/lib/validation.js
 var require_validation2 = __commonJS({
-  "../../node_modules/.pnpm/ws@8.23.1/node_modules/ws/lib/validation.js"(exports2, module2) {
+  "../../node_modules/.pnpm/ws@8.23.2/node_modules/ws/lib/validation.js"(exports2, module2) {
     "use strict";
     var { isUtf8 } = require("buffer");
     var { hasBlob } = require_constants();
@@ -8000,9 +8020,9 @@ var require_validation2 = __commonJS({
   }
 });
 
-// ../../node_modules/.pnpm/ws@8.23.1/node_modules/ws/lib/receiver.js
+// ../../node_modules/.pnpm/ws@8.23.2/node_modules/ws/lib/receiver.js
 var require_receiver = __commonJS({
-  "../../node_modules/.pnpm/ws@8.23.1/node_modules/ws/lib/receiver.js"(exports2, module2) {
+  "../../node_modules/.pnpm/ws@8.23.2/node_modules/ws/lib/receiver.js"(exports2, module2) {
     "use strict";
     var { Writable } = require("stream");
     var PerMessageDeflate2 = require_permessage_deflate();
@@ -8080,7 +8100,10 @@ var require_receiver = __commonJS({
        * @private
        */
       _write(chunk, encoding, cb) {
-        if (this._opcode === 8 && this._state == GET_INFO) return cb();
+        if (this._errored || this._opcode === 8 && this._state === GET_INFO) {
+          cb();
+          return;
+        }
         if (this._maxBufferedChunks > 0 && this._buffers.length >= this._maxBufferedChunks) {
           cb(
             this.createError(
@@ -8106,7 +8129,15 @@ var require_receiver = __commonJS({
        */
       consume(n) {
         this._bufferedBytes -= n;
-        if (n === this._buffers[0].length) return this._buffers.shift();
+        if (n === this._buffers[0].length) {
+          const buf = this._buffers.shift();
+          if (!this._fin && !this._compressed && this._state === GET_DATA && buf.length !== buf.buffer.byteLength) {
+            const dst2 = Buffer.allocUnsafeSlow(n);
+            dst2.set(buf);
+            return dst2;
+          }
+          return buf;
+        }
         if (n < this._buffers[0].length) {
           const buf = this._buffers[0];
           this._buffers[0] = new FastBuffer(
@@ -8114,9 +8145,19 @@ var require_receiver = __commonJS({
             buf.byteOffset + n,
             buf.length - n
           );
+          if (!this._fin && !this._compressed && this._state === GET_DATA) {
+            const dst2 = Buffer.allocUnsafeSlow(n);
+            dst2.set(new Uint8Array(buf.buffer, buf.byteOffset, n));
+            return dst2;
+          }
           return new FastBuffer(buf.buffer, buf.byteOffset, n);
         }
-        const dst = Buffer.allocUnsafe(n);
+        let dst;
+        if (!this._fin && !this._compressed && this._state === GET_DATA) {
+          dst = Buffer.allocUnsafeSlow(n);
+        } else {
+          dst = Buffer.allocUnsafe(n);
+        }
         do {
           const buf = this._buffers[0];
           const offset = dst.length - n;
@@ -8634,9 +8675,9 @@ var require_receiver = __commonJS({
   }
 });
 
-// ../../node_modules/.pnpm/ws@8.23.1/node_modules/ws/lib/sender.js
+// ../../node_modules/.pnpm/ws@8.23.2/node_modules/ws/lib/sender.js
 var require_sender = __commonJS({
-  "../../node_modules/.pnpm/ws@8.23.1/node_modules/ws/lib/sender.js"(exports2, module2) {
+  "../../node_modules/.pnpm/ws@8.23.2/node_modules/ws/lib/sender.js"(exports2, module2) {
     "use strict";
     var { Duplex } = require("stream");
     var { randomFillSync } = require("crypto");
@@ -9130,9 +9171,9 @@ var require_sender = __commonJS({
   }
 });
 
-// ../../node_modules/.pnpm/ws@8.23.1/node_modules/ws/lib/event-target.js
+// ../../node_modules/.pnpm/ws@8.23.2/node_modules/ws/lib/event-target.js
 var require_event_target = __commonJS({
-  "../../node_modules/.pnpm/ws@8.23.1/node_modules/ws/lib/event-target.js"(exports2, module2) {
+  "../../node_modules/.pnpm/ws@8.23.2/node_modules/ws/lib/event-target.js"(exports2, module2) {
     "use strict";
     var { kForOnEventAttribute, kListener } = require_constants();
     var kCode = /* @__PURE__ */ Symbol("kCode");
@@ -9359,9 +9400,9 @@ var require_event_target = __commonJS({
   }
 });
 
-// ../../node_modules/.pnpm/ws@8.23.1/node_modules/ws/lib/extension.js
+// ../../node_modules/.pnpm/ws@8.23.2/node_modules/ws/lib/extension.js
 var require_extension = __commonJS({
-  "../../node_modules/.pnpm/ws@8.23.1/node_modules/ws/lib/extension.js"(exports2, module2) {
+  "../../node_modules/.pnpm/ws@8.23.2/node_modules/ws/lib/extension.js"(exports2, module2) {
     "use strict";
     var { tokenChars } = require_validation2();
     function push(dest, name, elem) {
@@ -9512,9 +9553,9 @@ var require_extension = __commonJS({
   }
 });
 
-// ../../node_modules/.pnpm/ws@8.23.1/node_modules/ws/lib/websocket.js
+// ../../node_modules/.pnpm/ws@8.23.2/node_modules/ws/lib/websocket.js
 var require_websocket = __commonJS({
-  "../../node_modules/.pnpm/ws@8.23.1/node_modules/ws/lib/websocket.js"(exports2, module2) {
+  "../../node_modules/.pnpm/ws@8.23.2/node_modules/ws/lib/websocket.js"(exports2, module2) {
     "use strict";
     var EventEmitter = require("events");
     var https = require("https");
@@ -10454,9 +10495,9 @@ var require_websocket = __commonJS({
   }
 });
 
-// ../../node_modules/.pnpm/ws@8.23.1/node_modules/ws/lib/stream.js
+// ../../node_modules/.pnpm/ws@8.23.2/node_modules/ws/lib/stream.js
 var require_stream = __commonJS({
-  "../../node_modules/.pnpm/ws@8.23.1/node_modules/ws/lib/stream.js"(exports2, module2) {
+  "../../node_modules/.pnpm/ws@8.23.2/node_modules/ws/lib/stream.js"(exports2, module2) {
     "use strict";
     var WebSocket2 = require_websocket();
     var { Duplex } = require("stream");
@@ -10552,9 +10593,9 @@ var require_stream = __commonJS({
   }
 });
 
-// ../../node_modules/.pnpm/ws@8.23.1/node_modules/ws/lib/subprotocol.js
+// ../../node_modules/.pnpm/ws@8.23.2/node_modules/ws/lib/subprotocol.js
 var require_subprotocol = __commonJS({
-  "../../node_modules/.pnpm/ws@8.23.1/node_modules/ws/lib/subprotocol.js"(exports2, module2) {
+  "../../node_modules/.pnpm/ws@8.23.2/node_modules/ws/lib/subprotocol.js"(exports2, module2) {
     "use strict";
     var { tokenChars } = require_validation2();
     function parse3(header) {
@@ -10597,9 +10638,9 @@ var require_subprotocol = __commonJS({
   }
 });
 
-// ../../node_modules/.pnpm/ws@8.23.1/node_modules/ws/lib/websocket-server.js
+// ../../node_modules/.pnpm/ws@8.23.2/node_modules/ws/lib/websocket-server.js
 var require_websocket_server = __commonJS({
-  "../../node_modules/.pnpm/ws@8.23.1/node_modules/ws/lib/websocket-server.js"(exports2, module2) {
+  "../../node_modules/.pnpm/ws@8.23.2/node_modules/ws/lib/websocket-server.js"(exports2, module2) {
     "use strict";
     var EventEmitter = require("events");
     var http = require("http");
@@ -25521,7 +25562,7 @@ function remember(seen, message) {
   seen[message.id] = Date.parse(message.sent_at) + MAX_AGE_MS + SKEW_MS;
 }
 
-// ../../node_modules/.pnpm/ws@8.23.1/node_modules/ws/wrapper.mjs
+// ../../node_modules/.pnpm/ws@8.23.2/node_modules/ws/wrapper.mjs
 var import_stream = __toESM(require_stream(), 1);
 var import_extension = __toESM(require_extension(), 1);
 var import_permessage_deflate = __toESM(require_permessage_deflate(), 1);
