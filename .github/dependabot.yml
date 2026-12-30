@@ -1,10 +1,14 @@
 # Patch releases only, once a week, in one pull request. Minor and major
 # updates are taken by hand, where they get read before they land.
 #
-# `allow` limits version updates alone: security updates still arrive for any
-# semver level. A pull request that moves a plugin runtime dependency (the MCP
-# SDK, ws, zod) fails CI until plugin/mcp/dist is rebuilt — Dependabot changes
-# the lockfile, not the committed bundle.
+# A release waits seven days before it is proposed (`cooldown`), so a poisoned
+# one has time to be caught.
+#
+# `allow` and `cooldown` limit version updates alone: security updates still
+# arrive for any semver level, without the wait. A pull request that moves a
+# plugin runtime dependency (the MCP SDK, ws, zod) fails CI until
+# plugin/mcp/dist is rebuilt — Dependabot changes the lockfile, not the
+# committed bundle.
 version: 2
 updates:
   - package-ecosystem: npm
@@ -12,6 +16,8 @@ updates:
     directory: "/"
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     allow:
       - dependency-name: "*"
         update-types:
