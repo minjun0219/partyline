@@ -7,3 +7,9 @@ packages:
 onlyBuiltDependencies:
   - esbuild
   - workerd
+
+# miniflare (through wrangler and @cloudflare/vitest-pool-workers) pins exact ws
+# versions with known denial-of-service bugs, so Dependabot cannot raise them.
+# Remove this once every miniflare in the lockfile asks for 8.23.4 or later.
+overrides:
+  "miniflare>ws": 8.23.4
